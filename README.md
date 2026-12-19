@@ -33,9 +33,11 @@ Nesne Tabanlı Programlama (YMH 219) ek uygulama ödevi: Büyük bir dil modeli 
 | `Program.cs` | Giriş noktası |
 
 ## Ekran Görüntüleri
-![Sohbet ekranı](screenshots/sohbet.png)
 
-![Hata mesajı (Ollama kapalıyken)](screenshots/hata.png)
+
+<img width="746" height="613" alt="chatbot2" src="https://github.com/user-attachments/assets/088f201e-d528-4b80-b37f-f44e5d09cd85" />
+<img width="746" height="613" alt="chatbot" src="https://github.com/user-attachments/assets/6ef41cff-9570-4259-8a58-d9b65b7c0322" />
+
 
 ## Bilinen Sınırlamalar / Geliştirme Notları
 - Yanıt, model tamamlandıktan sonra bir bütün olarak gelir (akış / streaming yok)
