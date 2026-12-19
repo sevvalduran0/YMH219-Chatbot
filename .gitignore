@@ -1,0 +1,13 @@
+# Visual Studio / .NET derleme çıktıları
+bin/
+obj/
+.vs/
+*.user
+*.suo
+
+# Sohbet geçmişi (kişisel veri)
+sohbet_gecmisi.json
+
+# API anahtarı vb. (bulut API kullanılırsa)
+appsettings.Development.json
+.env
