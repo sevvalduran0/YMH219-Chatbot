@@ -1,0 +1,122 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
+namespace YMH219_Chatbot;
+
+/// <summary>
+/// Sohbet mantığını kapsülleyen servis sınıfı.
+/// Yerel Ollama sunucusuna HttpClient ile POST isteği gönderir,
+/// konuşma geçmişini tutarak botun bağlamı korumasını sağlar.
+/// </summary>
+public class ChatServisi
+{
+    // HttpClient her istekte yeniden oluşturulmamalı; tek örnek paylaşılır.
+    private static readonly HttpClient _http = new() { Timeout = TimeSpan.FromMinutes(3) };
+
+    private readonly List<Mesaj> _gecmis = new();
+
+    public string AdresTemel { get; set; } = "http://localhost:11434";
+    public string Model { get; set; } = "llama3.2";
+
+    private string _sistemTalimati = "";
+
+    /// <summary>Bota rol veren sistem talimatı (ör. ders asistanı).</summary>
+    public string SistemTalimati
+    {
+        get => _sistemTalimati;
+        set
+        {
+            _sistemTalimati = value ?? "";
+            // Geçmişin başındaki sistem mesajını güncelle
+            _gecmis.RemoveAll(m => m.Rol == "system");
+            if (_sistemTalimati.Length > 0)
+                _gecmis.Insert(0, new Mesaj("system", _sistemTalimati));
+        }
+    }
+
+    /// <summary>Dışarıya salt okunur görünüm verilir (kapsülleme).</summary>
+    public IReadOnlyList<Mesaj> Gecmis => _gecmis;
+
+    public ChatServisi()
+    {
+        SistemTalimati = "Sen yardımsever bir ders asistanısın. Kısa ve anlaşılır, Türkçe cevap ver.";
+    }
+
+    /// <summary>Kullanıcı mesajını gönderir, botun yanıtını döndürür ve geçmişe ekler.</summary>
+    public async Task<string> GonderAsync(string kullaniciMesaji, CancellationToken iptal = default)
+    {
+        if (string.IsNullOrWhiteSpace(kullaniciMesaji))
+            throw new ChatHatasi("Boş mesaj gönderilemez.");
+
+        var kullanici = new Mesaj("user", kullaniciMesaji.Trim());
+        _gecmis.Add(kullanici);
+
+        try
+        {
+            var istek = new IstekGovdesi
+            {
+                Model = Model,
+                Mesajlar = _gecmis,
+                Akis = false
+            };
+
+            using var yanit = await _http.PostAsJsonAsync($"{AdresTemel}/api/chat", istek, iptal);
+
+            if (!yanit.IsSuccessStatusCode)
+            {
+                string detay = await yanit.Content.ReadAsStringAsync(iptal);
+                if ((int)yanit.StatusCode == 404)
+                    throw new ChatHatasi($"'{Model}' modeli bulunamadı. Terminalde şunu çalıştırın: ollama pull {Model}");
+                throw new ChatHatasi($"Sunucu hata döndürdü ({(int)yanit.StatusCode}): {detay}");
+            }
+
+            var sonuc = await yanit.Content.ReadFromJsonAsync<YanitGovdesi>(cancellationToken: iptal);
+            string cevap = sonuc?.Mesaj?.Icerik?.Trim() ?? "";
+
+            if (cevap.Length == 0)
+                throw new ChatHatasi("Modelden boş yanıt geldi.");
+
+            _gecmis.Add(new Mesaj("assistant", cevap));
+            return cevap;
+        }
+        catch (Exception ex)
+        {
+            // Başarısız istekte kullanıcı mesajını geçmişten çıkar; bağlam bozulmasın.
+            _gecmis.Remove(kullanici);
+
+            throw ex switch
+            {
+                ChatHatasi => ex,
+                HttpRequestException => new ChatHatasi(
+                    "Ollama sunucusuna ulaşılamadı. Ollama'nın çalıştığından emin olun (ollama serve) " +
+                    $"ve adresi kontrol edin: {AdresTemel}", ex),
+                TaskCanceledException => new ChatHatasi("İstek zaman aşımına uğradı veya iptal edildi.", ex),
+                JsonException => new ChatHatasi("Sunucudan gelen yanıt okunamadı (geçersiz JSON).", ex),
+                _ => new ChatHatasi("Beklenmeyen bir hata oluştu: " + ex.Message, ex)
+            };
+        }
+    }
+
+    /// <summary>Geçmişi temizler (sistem talimatı korunur).</summary>
+    public void GecmisiTemizle()
+    {
+        _gecmis.Clear();
+        if (_sistemTalimati.Length > 0)
+            _gecmis.Add(new Mesaj("system", _sistemTalimati));
+    }
+
+    // ---- Ollama JSON sözleşmesi için yardımcı sınıflar ----
+
+    private class IstekGovdesi
+    {
+        [JsonPropertyName("model")] public string Model { get; set; } = "";
+        [JsonPropertyName("messages")] public List<Mesaj> Mesajlar { get; set; } = new();
+        [JsonPropertyName("stream")] public bool Akis { get; set; }
+    }
+
+    private class YanitGovdesi
+    {
+        [JsonPropertyName("message")] public Mesaj? Mesaj { get; set; }
+    }
+}
