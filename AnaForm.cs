@@ -2,12 +2,16 @@ namespace YMH219_Chatbot;
 
 public class AnaForm : Form
 {
+    private const string GecmisDosyasi = "sohbet_gecmisi.json";
+
     private readonly ChatServisi _servis = new();
 
     private readonly RichTextBox _sohbetKutusu = new();
     private readonly TextBox _mesajKutusu = new();
     private readonly Button _gonderButonu = new();
     private readonly Button _temizleButonu = new();
+    private readonly Button _kaydetButonu = new();
+    private readonly Button _yukleButonu = new();
     private readonly ComboBox _modelSecici = new();
     private readonly Label _durumEtiketi = new();
 
@@ -47,7 +51,15 @@ public class AnaForm : Form
         _temizleButonu.AutoSize = true;
         _temizleButonu.Click += (_, _) => GecmisiTemizle();
 
-        ust.Controls.AddRange(new Control[] { modelEtiket, _modelSecici, _temizleButonu });
+        _kaydetButonu.Text = "Kaydet";
+        _kaydetButonu.AutoSize = true;
+        _kaydetButonu.Click += async (_, _) => await GecmisiKaydetAsync();
+
+        _yukleButonu.Text = "Yükle";
+        _yukleButonu.AutoSize = true;
+        _yukleButonu.Click += async (_, _) => await GecmisiYukleAsync();
+
+        ust.Controls.AddRange(new Control[] { modelEtiket, _modelSecici, _temizleButonu, _kaydetButonu, _yukleButonu });
 
         // Alt panel: mesaj kutusu + gönder
         var alt = new Panel { Dock = DockStyle.Bottom, Height = 90, Padding = new Padding(8) };
@@ -152,6 +164,44 @@ public class AnaForm : Form
         _servis.GecmisiTemizle();
         _sohbetKutusu.Clear();
         Durum("Sohbet geçmişi temizlendi.");
+    }
+
+    private async Task GecmisiKaydetAsync()
+    {
+        try
+        {
+            await _servis.KaydetAsync(GecmisDosyasi);
+            Durum($"Geçmiş kaydedildi: {GecmisDosyasi}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageBox.Show("Dosya kaydedilemedi: " + ex.Message, "Hata",
+                MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+    }
+
+    private async Task GecmisiYukleAsync()
+    {
+        try
+        {
+            if (!await _servis.YukleAsync(GecmisDosyasi))
+            {
+                Durum("Kayıtlı geçmiş bulunamadı.");
+                return;
+            }
+
+            _sohbetKutusu.Clear();
+            foreach (var m in _servis.Gecmis)
+            {
+                if (m.Rol == "user") MesajEkle("Sen", m.Icerik, Color.DarkBlue);
+                else if (m.Rol == "assistant") MesajEkle("Bot", m.Icerik, Color.DarkGreen);
+            }
+            Durum("Geçmiş yüklendi.");
+        }
+        catch (Exception ex) when (ex is ChatHatasi or IOException)
+        {
+            MessageBox.Show(ex.Message, "Hata", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
     }
 
     private void MesajEkle(string kim, string metin, Color renk)

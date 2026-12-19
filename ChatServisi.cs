@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -119,6 +120,40 @@ public class ChatServisi
         _gecmis.Clear();
         if (_sistemTalimati.Length > 0)
             _gecmis.Add(new Mesaj("system", _sistemTalimati));
+    }
+
+    /// <summary>Konuşma geçmişini JSON dosyasına kaydeder.</summary>
+    public async Task KaydetAsync(string dosyaYolu)
+    {
+        var secenek = new JsonSerializerOptions
+        {
+            WriteIndented = true,
+            Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        };
+        string json = JsonSerializer.Serialize(_gecmis, secenek);
+        await File.WriteAllTextAsync(dosyaYolu, json, Encoding.UTF8);
+    }
+
+    /// <summary>Daha önce kaydedilen geçmişi dosyadan yükler.</summary>
+    public async Task<bool> YukleAsync(string dosyaYolu)
+    {
+        if (!File.Exists(dosyaYolu)) return false;
+
+        try
+        {
+            string json = await File.ReadAllTextAsync(dosyaYolu, Encoding.UTF8);
+            var liste = JsonSerializer.Deserialize<List<Mesaj>>(json);
+            if (liste == null) return false;
+
+            _gecmis.Clear();
+            _gecmis.AddRange(liste);
+            _sistemTalimati = liste.FirstOrDefault(m => m.Rol == "system")?.Icerik ?? "";
+            return true;
+        }
+        catch (JsonException)
+        {
+            throw new ChatHatasi("Geçmiş dosyası bozuk, okunamadı.");
+        }
     }
 
     // ---- Ollama JSON sözleşmesi için yardımcı sınıflar ----
