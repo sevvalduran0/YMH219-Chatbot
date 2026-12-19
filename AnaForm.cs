@@ -8,11 +8,13 @@ public class AnaForm : Form
     private readonly TextBox _mesajKutusu = new();
     private readonly Button _gonderButonu = new();
     private readonly Button _temizleButonu = new();
+    private readonly ComboBox _modelSecici = new();
     private readonly Label _durumEtiketi = new();
 
     public AnaForm()
     {
         ArayuzuOlustur();
+        Load += async (_, _) => await ModelleriYenileAsync();
     }
 
     private void ArayuzuOlustur()
@@ -23,7 +25,7 @@ public class AnaForm : Form
         StartPosition = FormStartPosition.CenterScreen;
         Font = new Font("Segoe UI", 10F);
 
-        // Üst panel: yardımcı butonlar
+        // Üst panel: model seçimi + yardımcı butonlar
         var ust = new FlowLayoutPanel
         {
             Dock = DockStyle.Top,
@@ -31,11 +33,21 @@ public class AnaForm : Form
             Padding = new Padding(8, 8, 8, 0),
             WrapContents = false
         };
+        var modelEtiket = new Label { Text = "Model:", AutoSize = true, Margin = new Padding(0, 6, 4, 0) };
+        _modelSecici.DropDownStyle = ComboBoxStyle.DropDown; // elle de yazılabilsin
+        _modelSecici.Width = 180;
+        _modelSecici.Text = _servis.Model;
+        _modelSecici.TextChanged += (_, _) =>
+        {
+            if (!string.IsNullOrWhiteSpace(_modelSecici.Text))
+                _servis.Model = _modelSecici.Text.Trim();
+        };
+
         _temizleButonu.Text = "Geçmişi Temizle";
         _temizleButonu.AutoSize = true;
         _temizleButonu.Click += (_, _) => GecmisiTemizle();
 
-        ust.Controls.AddRange(new Control[] { _temizleButonu });
+        ust.Controls.AddRange(new Control[] { modelEtiket, _modelSecici, _temizleButonu });
 
         // Alt panel: mesaj kutusu + gönder
         var alt = new Panel { Dock = DockStyle.Bottom, Height = 90, Padding = new Padding(8) };
@@ -78,6 +90,33 @@ public class AnaForm : Form
         Controls.Add(alt);
         Controls.Add(_durumEtiketi);
         Controls.Add(ust);
+    }
+
+    private async Task ModelleriYenileAsync()
+    {
+        try
+        {
+            var modeller = await _servis.ModelleriGetirAsync();
+            if (modeller.Count > 0)
+            {
+                _modelSecici.Items.Clear();
+                _modelSecici.Items.AddRange(modeller.ToArray());
+                // Yüklü modeller arasında varsayılan yoksa ilkini seç
+                if (!modeller.Contains(_servis.Model))
+                    _modelSecici.SelectedIndex = 0;
+                else
+                    _modelSecici.SelectedItem = _servis.Model;
+                Durum($"{modeller.Count} model bulundu.");
+            }
+            else
+            {
+                Durum("Hiç model yüklü değil. Terminalde: ollama pull llama3.2");
+            }
+        }
+        catch (ChatHatasi ex)
+        {
+            Durum(ex.Message);
+        }
     }
 
     private async Task MesajGonderAsync()
@@ -132,6 +171,7 @@ public class AnaForm : Form
         _gonderButonu.Enabled = !kilitli;
         _mesajKutusu.Enabled = !kilitli;
         _temizleButonu.Enabled = !kilitli;
+        _modelSecici.Enabled = !kilitli;
     }
 
     private void Durum(string metin) => _durumEtiketi.Text = metin;

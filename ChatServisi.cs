@@ -98,6 +98,21 @@ public class ChatServisi
         }
     }
 
+    /// <summary>Sunucudaki yüklü modellerin adlarını getirir.</summary>
+    public async Task<List<string>> ModelleriGetirAsync()
+    {
+        try
+        {
+            var sonuc = await _http.GetFromJsonAsync<ModelListesi>($"{AdresTemel}/api/tags");
+            return sonuc?.Modeller?.Select(m => m.Ad).ToList() ?? new List<string>();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            throw new ChatHatasi(
+                $"Model listesi alınamadı. Ollama çalışıyor mu? ({AdresTemel})", ex);
+        }
+    }
+
     /// <summary>Geçmişi temizler (sistem talimatı korunur).</summary>
     public void GecmisiTemizle()
     {
@@ -118,5 +133,15 @@ public class ChatServisi
     private class YanitGovdesi
     {
         [JsonPropertyName("message")] public Mesaj? Mesaj { get; set; }
+    }
+
+    private class ModelListesi
+    {
+        [JsonPropertyName("models")] public List<ModelBilgisi>? Modeller { get; set; }
+    }
+
+    private class ModelBilgisi
+    {
+        [JsonPropertyName("name")] public string Ad { get; set; } = "";
     }
 }
